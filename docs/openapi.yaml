@@ -6,7 +6,7 @@ info:
 servers:
   - url: https://api.example.com
 paths:
-  /api/bulk-wallet-credits:
+  /api/wallet/bulk:
     post:
       summary: Submit bulk wallet credit request
       tags:
