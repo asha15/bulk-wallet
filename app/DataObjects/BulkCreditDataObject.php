@@ -184,4 +184,39 @@ class BulkCreditDataObject
             ->get()
             ->toArray();
     }
+
+    /**
+     * Update the status of a bulk credit batch.
+     *
+     * Allowed statuses: PENDING, PROCESSING, SUCCESS, COMPLETED, FAILED
+     * When marking COMPLETED or FAILED, `completed_at` will be set.
+     */
+    public static function updateBatchStatus(string $batchId, string $status): void
+    {
+        $data = [
+            'status' => $status,
+            'updated_at' => now(),
+        ];
+
+        if (in_array($status, ['COMPLETED', 'FAILED'])) {
+            $data['completed_at'] = now();
+        }
+
+        DB::table('bulk_credit_batch')
+            ->where('batch_id', $batchId)
+            ->update($data);
+
+        Log::info('Batch status updated', ['batch_id' => $batchId, 'status' => $status]);
+    }
+
+    /**
+     * Mark batch as COMPLETED if there are no pending credits left.
+     */
+    public static function markBatchCompletedIfNoPending(string $batchId): void
+    {
+        $pending = self::countPendingCredits($batchId);
+        if ($pending === 0) {
+            self::updateBatchStatus($batchId, 'COMPLETED');
+        }
+    }
 }
