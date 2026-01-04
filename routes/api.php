@@ -8,4 +8,4 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-Route::post('/wallet/bulk', [BulkWalletCreditController::class, 'store']);
+Route::post('/wallet/bulk', [BulkWalletCreditController::class, 'store'])->middleware('auth:sanctum');
