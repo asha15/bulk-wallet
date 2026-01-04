@@ -2,24 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\BulkWalletRequest;
 use App\Jobs\ProcessBulkCreditChunk;
-use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 
 class BulkWalletCreditController extends Controller
 {
     
-    public function store(Request $request)
+    public function store(BulkWalletRequest $request)
     {
-
-        $request->validate([
-            'campaign_name' => 'required|string',
-            'credits' => 'required|array|max:100000',
-            'credits.*.username' => 'required|string',
-            'credits.*.amount' => 'required|numeric|min:1',
-        ]);
-
         $batchId = (string) Str::uuid();
 
         // Create batch record with PENDING status
