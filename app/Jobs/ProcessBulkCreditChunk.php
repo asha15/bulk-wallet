@@ -18,7 +18,7 @@ class ProcessBulkCreditChunk implements ShouldQueue
      */
     public int $tries = 3;
     public int $backoff = 60; // seconds between retries
-    public int $timeout = 300; // 5 minutes
+    public int $timeout = 300;
 
     public function __construct(
         public string $batchId,
@@ -37,6 +37,9 @@ class ProcessBulkCreditChunk implements ShouldQueue
             'chunk_size' => count($this->credits),
             'timestamp' => now(),
         ]);
+
+        // Mark batch as PROCESSING when job starts
+        BulkCreditDataObject::updateBatchStatus($this->batchId, 'PROCESSING');
 
         try {
             DB::transaction(function () use ($creditService) {
@@ -66,11 +69,8 @@ class ProcessBulkCreditChunk implements ShouldQueue
                             'error' => $validation['error'],
                         ]);
         
-                            // Mark batch as PROCESSING if not already
-                            DB::table('bulk_credit_batch')
-                                ->where('batch_id', $this->batchId)
-                                ->whereIn('status', ['PENDING', 'FAILED'])
-                                ->update(['status' => 'PROCESSING']);
+                            // Ensure batch is marked PROCESSING
+                            BulkCreditDataObject::updateBatchStatus($this->batchId, 'PROCESSING');
                         continue;
                     }
 
@@ -107,6 +107,10 @@ class ProcessBulkCreditChunk implements ShouldQueue
                     'failed_validations' => count($validationErrors),
                 ]);
             });
+
+            // After successful transaction, if no pending credits remain, mark batch COMPLETED
+            BulkCreditDataObject::markBatchCompletedIfNoPending($this->batchId);
+
         } catch (\Throwable $e) {
             Log::error('Error processing chunk', [
                 'batch_id' => $this->batchId,
@@ -115,6 +119,9 @@ class ProcessBulkCreditChunk implements ShouldQueue
                 'attempt' => $this->attempts(),
             ]);
 
+            // Mark batch as FAILED for this chunk
+            BulkCreditDataObject::updateBatchStatus($this->batchId, 'FAILED');
+        
             // Rethrow to trigger retry
             throw $e;
         }
@@ -132,25 +139,13 @@ class ProcessBulkCreditChunk implements ShouldQueue
         ]);
 
         // Mark batch as FAILED
-        DB::table('bulk_credit_batch')
-            ->where('batch_id', $this->batchId)
-            ->update([
-                'status' => 'FAILED',
-                'completed_at' => now(),
-            
-                                // After transaction: if no pending credits remain for batch, mark COMPLETED
-                                $pending = BulkCreditDataObject::countPendingCredits($this->batchId);
-                                if ($pending === 0) {
-                                    DB::table('bulk_credit_batch')
-                                        ->where('batch_id', $this->batchId)
-                                        ->update([
-                                            'status' => 'COMPLETED',
-                                            'completed_at' => now(),
-                                        ]);
-                                    Log::info('Batch marked COMPLETED', ['batch_id' => $this->batchId]);
-                                } else {
-                                    Log::info('Batch still has pending credits', ['batch_id' => $this->batchId, 'pending' => $pending]);
-                                }
-            ]);
+        try {
+            BulkCreditDataObject::updateBatchStatus($this->batchId, 'FAILED');
+        } catch (\Throwable $_) {
+            // ignore
+        }
+
+        $pending = BulkCreditDataObject::countPendingCredits($this->batchId);
+        Log::info('Batch failure summary', ['batch_id' => $this->batchId, 'pending' => $pending]);
     }
 }
