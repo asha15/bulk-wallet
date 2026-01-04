@@ -1,0 +1,90 @@
+openapi: 3.0.3
+info:
+  title: Bulk Wallet Credit API
+  version: 1.0.0
+  description: API to submit bulk wallet credit requests asynchronously
+servers:
+  - url: https://api.example.com
+paths:
+  /api/bulk-wallet-credits:
+    post:
+      summary: Submit bulk wallet credit request
+      tags:
+        - Bulk Wallet Credits
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - campaign_name
+                - credits
+              properties:
+                campaign_name:
+                  type: string
+                  example: New Year Cashback
+                credits:
+                  type: array
+                  description: List of user credits
+                  items:
+                    type: object
+                    required:
+                      - username
+                      - amount
+                    properties:
+                      username:
+                        type: string
+                        example: alice
+                      amount:
+                        type: number
+                        example: 500
+      responses:
+        '202':
+          description: Bulk wallet credit request accepted for processing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch_id:
+                    type: string
+                    format: uuid
+                    example: 7d9c2f3e-4c8a-4b21-bb1d-9e4f21a6c123
+                  status:
+                    type: string
+                    example: PENDING
+                  total_records:
+                    type: integer
+                    example: 1
+                  message:
+                    type: string
+                    example: Bulk wallet credit request accepted and queued for processing
+        '401':
+          description: Unauthorized - Invalid or missing authentication token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    example: Unauthenticated
+        '403':
+          description: Forbidden - User does not have permission to submit bulk credits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    example: Forbidden - Insufficient permissions
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
